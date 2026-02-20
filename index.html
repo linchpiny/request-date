@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>내일 나랑 데이트할래?</title>
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    min-height: 100vh;
+    background: #f7f7f8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+
+  .card {
+    background: #ffffff;
+    border-radius: 24px;
+    padding: 56px 48px 52px;
+    text-align: center;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04), 0 12px 40px rgba(0,0,0,0.08);
+    max-width: 380px;
+    width: 90%;
+    animation: cardIn 0.5s cubic-bezier(0.16,1,0.3,1) both;
+  }
+  @keyframes cardIn {
+    from { opacity:0; transform: translateY(16px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  .emoji-big {
+    font-size: 4rem;
+    display: block;
+    margin-bottom: 28px;
+    animation: nudge 3s ease-in-out infinite;
+  }
+  @keyframes nudge {
+    0%,100% { transform: translateY(0); }
+    50%     { transform: translateY(-6px); }
+  }
+
+  h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    color: #111;
+    line-height: 1.45;
+    letter-spacing: -0.03em;
+    margin-bottom: 8px;
+  }
+
+  .sub {
+    font-size: 0.85rem;
+    color: #bbb;
+    font-weight: 400;
+    margin-bottom: 40px;
+    letter-spacing: 0.01em;
+  }
+
+  .btn-group {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 14px 36px;
+    border-radius: 12px;
+    border: none;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: -0.01em;
+  }
+
+  .btn-yes {
+    background: #111;
+    color: #fff;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .btn-yes:hover {
+    background: #333;
+    transform: translateY(-1px);
+  }
+  .btn-yes:active {
+    transform: translateY(0);
+  }
+
+  #noBtn {
+    background: #f0f0f1;
+    color: #999;
+    position: relative;
+    transition: transform 0.2s cubic-bezier(0.25, 1.6, 0.5, 1);
+    transform: translate(0px, 0px);
+  }
+
+  /* 수락 화면 */
+  .success-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .success-screen.show { display: flex; }
+
+  .success-screen h1 { color: #111; }
+  .success-screen p {
+    font-size: 0.9rem;
+    color: #aaa;
+    font-weight: 400;
+  }
+
+  /* 하단 메시지 */
+  .no-counter {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.8rem;
+    color: #ccc;
+    font-family: inherit;
+    white-space: nowrap;
+    transition: opacity 0.3s;
+    letter-spacing: -0.01em;
+  }
+
+  /* 하트 파티클 */
+  .floating-heart {
+    position: fixed;
+    pointer-events: none;
+    font-size: 1.2rem;
+    z-index: 100;
+    animation: floatHeart 1.4s ease-out forwards;
+  }
+  @keyframes floatHeart {
+    0%   { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-100px) scale(1.3); }
+  }
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <div id="questionScreen">
+    <span class="emoji-big">🥺</span>
+    <h1>내일 나랑<br>데이트할래?</h1>
+    <p class="sub">대답 잘 해야 할거야</p>
+    <div class="btn-group">
+      <button class="btn btn-yes" id="yesBtn" onclick="accept()">좋아</button>
+      <button class="btn" id="noBtn">싫어</button>
+    </div>
+  </div>
+
+  <div class="success-screen" id="successScreen">
+    <span style="font-size:4rem;">🎉</span>
+    <h1>알고 있었어</h1>
+    <p>우하하 내일 데이트 기대할게</p>
+  </div>
+</div>
+
+<div class="no-counter" id="counter"></div>
+
+<script>
+  const noBtn   = document.getElementById('noBtn');
+  const counter = document.getElementById('counter');
+
+  // 누적 translate
+  let tx = 0, ty = 0;
+  let escapeCount = 0;
+  let gone = false;
+
+  // 버튼이 절대 못 들어가는 "모서리 금지 구역" 반지름
+  const CORNER_PAD = 80;
+  // 화면 가장자리 여백
+  const EDGE_PAD = 20;
+
+  document.addEventListener('mousemove', e => dodge(e.clientX, e.clientY));
+  document.addEventListener('touchmove', e => {
+    e.preventDefault();
+    dodge(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+
+  function dodge(cx, cy) {
+    if (gone) return;
+
+    const rect  = noBtn.getBoundingClientRect();
+    const btnCx = rect.left + rect.width  / 2;
+    const btnCy = rect.top  + rect.height / 2;
+    const dx    = cx - btnCx;
+    const dy    = cy - btnCy;
+
+    if (Math.hypot(dx, dy) > 100) return;
+
+    escapeCount++;
+    updateCounter();
+
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const halfW = rect.width  / 2;
+    const halfH = rect.height / 2;
+
+    // 이동 가능한 범위 (모서리 제외)
+    // x: EDGE_PAD+halfW ~ W-EDGE_PAD-halfW
+    // y: EDGE_PAD+halfH ~ H-EDGE_PAD-halfH
+    const minX = EDGE_PAD + halfW;
+    const maxX = W - EDGE_PAD - halfW;
+    const minY = EDGE_PAD + halfH;
+    const maxY = H - EDGE_PAD - halfH;
+
+    // 커서 반대 방향으로 후보 위치 계산
+    const angle = Math.atan2(dy, dx);
+    const step  = 150 + Math.random() * 60;
+    let newCx = btnCx - Math.cos(angle) * step;
+    let newCy = btnCy - Math.sin(angle) * step;
+
+    // 경계 클램프
+    newCx = Math.max(minX, Math.min(maxX, newCx));
+    newCy = Math.max(minY, Math.min(maxY, newCy));
+
+    // 모서리 탈출: 4개 모서리 근처면 중앙 쪽으로 밀어냄
+    newCx = avoidCorners(newCx, newCy, W, H, halfW, halfH).x;
+    newCy = avoidCorners(newCx, newCy, W, H, halfW, halfH).y;
+
+    // 만약 클램프 후에도 커서와 너무 가까우면 화면 반대편으로 점프
+    if (Math.hypot(cx - newCx, cy - newCy) < 60) {
+      newCx = cx < W / 2 ? maxX - Math.random() * 80 : minX + Math.random() * 80;
+      newCy = cy < H / 2 ? maxY - Math.random() * 80 : minY + Math.random() * 80;
+    }
+
+    tx += newCx - btnCx;
+    ty += newCy - btnCy;
+
+    noBtn.style.transform = `translate(${tx}px, ${ty}px)`;
+  }
+
+  function avoidCorners(x, y, W, H, halfW, halfH) {
+    const corners = [
+      { cx: 0,  cy: 0  },
+      { cx: W,  cy: 0  },
+      { cx: 0,  cy: H  },
+      { cx: W,  cy: H  },
+    ];
+
+    for (const c of corners) {
+      const dist = Math.hypot(x - c.cx, y - c.cy);
+      if (dist < CORNER_PAD + halfW + halfH) {
+        // 모서리에서 중앙 방향으로 밀어냄
+        const awayAngle = Math.atan2(H/2 - c.cy, W/2 - c.cx);
+        const push = (CORNER_PAD + halfW + halfH - dist) + 20;
+        x += Math.cos(awayAngle) * push;
+        y += Math.sin(awayAngle) * push;
+        // 다시 경계 클램프
+        x = Math.max(EDGE_PAD + halfW, Math.min(W - EDGE_PAD - halfW, x));
+        y = Math.max(EDGE_PAD + halfH, Math.min(H - EDGE_PAD - halfH, y));
+      }
+    }
+    return { x, y };
+  }
+
+  const messages = [
+    '버튼이 도망가고 있어요 👀',
+    '잡을 수가 없어요 ㅋㅋ',
+    '이 버튼 왜 이래요',
+    '약 오르지 ㅋㅋ',
+    '싫어 버튼은 존재하지 않습니다',
+    '그냥 좋아 눌러',
+  ];
+  function updateCounter() {
+    if (escapeCount < 2) return;
+    counter.textContent = messages[Math.min(Math.floor(escapeCount / 3), messages.length - 1)];
+  }
+
+  function accept() {
+    gone = true;
+    noBtn.style.display = 'none';
+    document.getElementById('questionScreen').style.display = 'none';
+    document.getElementById('successScreen').classList.add('show');
+    counter.style.opacity = '0';
+    const emojis = ['🎉','✨','💫','🫶','😊'];
+    for (let i = 0; i < 16; i++) {
+      setTimeout(() => {
+        const h = document.createElement('div');
+        h.className   = 'floating-heart';
+        h.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+        h.style.left  = (10 + Math.random() * 80) + '%';
+        h.style.top   = (20 + Math.random() * 55) + '%';
+        document.body.appendChild(h);
+        setTimeout(() => h.remove(), 1400);
+      }, i * 65);
+    }
+  }
+</script>
+</body>
+</html>
